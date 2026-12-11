@@ -56,9 +56,18 @@
 #define ssv_ieee80211_tx_status(hw, skb)	ieee80211_tx_status(hw, skb)
 #endif
 
-/* strncpy() is gone from the kernel; the callers pass a bounded, zero-padded destination */
+/* strncpy() is gone from the kernel; the driver copies chip ids of exactly
+ * n characters without a terminator, which strscpy() would cut short. */
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
-#define strncpy(d, s, n)	strscpy_pad(d, s, n)
+static inline char *ssv_strncpy(char *d, const char *s, size_t n)
+{
+	size_t l = strnlen(s, n);
+
+	memcpy(d, s, l);
+	memset(d + l, 0, n - l);
+	return d;
+}
+#define strncpy(d, s, n)	ssv_strncpy(d, s, n)
 #endif
 
 /* no framebuffer on a headless kernel: the Android screen-blank notifier has nothing to hook */
