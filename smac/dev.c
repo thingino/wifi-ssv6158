@@ -3322,6 +3322,17 @@ struct ieee80211_ops ssv6200_ops =
 	.get_survey         = ssv6200_get_survey,
 #endif
     .set_bitrate_mask   = ssv6200_set_bitrate_mask,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0)
+    .wake_tx_queue      = ieee80211_handle_wake_tx_queue,
+#endif
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 14, 0)
+    /* mac80211 refuses a driver without chanctx ops; the emulation keeps
+     * the single-channel behaviour of the old config() path */
+    .add_chanctx        = ieee80211_emulate_add_chanctx,
+    .remove_chanctx     = ieee80211_emulate_remove_chanctx,
+    .change_chanctx     = ieee80211_emulate_change_chanctx,
+    .switch_vif_chanctx = ieee80211_emulate_switch_vif_chanctx,
+#endif
     .set_rts_threshold  = ssv6200_set_rts_threshold,
 #ifdef CONFIG_PM
 #ifdef CONFIG_MIFI
