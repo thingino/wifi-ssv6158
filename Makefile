@@ -13,7 +13,10 @@ include $(KBUILD_TOP)/platform-config.mak
 # Generate $(KMODULE_NAME)-wifi.cfg
 BKP_CFG := $(shell cp $(KBUILD_TOP)/$(KMODULE_NAME)-wifi.cfg $(KBUILD_TOP)/image/$(KMODULE_NAME)-wifi.cfg)
 
-EXTRA_CFLAGS := -I$(KBUILD_TOP) -I$(KBUILD_TOP)/include
+ccflags-y += -I$(KBUILD_TOP) -I$(KBUILD_TOP)/include
+ifneq ($(filter-out 3.% 4.%,$(KERNELVERSION)),)
+ccflags-y += -Wno-error
+endif
 
 DEF_PARSER_H = $(KBUILD_TOP)/include/ssv_conf_parser.h
 $(shell env ccflags="$(ccflags-y)" $(KBUILD_TOP)/parser-conf.sh $(DEF_PARSER_H))
