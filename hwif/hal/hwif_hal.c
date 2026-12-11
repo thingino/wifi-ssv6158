@@ -15,13 +15,16 @@
  */
 
 #include <linux/module.h>
+#include <linux/version.h>
 
 #include <ssv_chip_id.h>
 #include <hwif/hal/hwif_hal.h>
 
 MODULE_AUTHOR("iComm Semiconductor Co., Ltd");
 MODULE_DESCRIPTION("HWIF HAL Support for SSV6xxx wireless LAN cards.");
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 12, 0)
 MODULE_SUPPORTED_DEVICE("SSV6xxx 802.11n WLAN cards");
+#endif
 MODULE_LICENSE("Dual BSD/GPL");
 
 int ssv6xxx_init_hwif_hal(struct ssv6xxx_platform_data **priv, struct ssv_hwif_hal_ops *hwif_hal_ops)

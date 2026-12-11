@@ -28,7 +28,9 @@
 
 MODULE_AUTHOR("iComm-semi, Ltd");
 MODULE_DESCRIPTION("Support for SSV6xxx wireless LAN cards.");
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 12, 0)
 MODULE_SUPPORTED_DEVICE("SSV6xxx 802.11n WLAN cards");
+#endif
 MODULE_LICENSE("Dual BSD/GPL");
 
 #define SSV_SCAN_MAX_TIME (12000)
@@ -127,7 +129,7 @@ static void ssv6xxx_scan_state_decision(struct ssv_softc *sc, unsigned long *nex
         return;
     }
 
-    associated = sc->scan_vif->bss_conf.assoc;
+    associated = SSV_VIF_ASSOC(sc->scan_vif);
     if (associated)
         next_scan_state = SSV_SCAN_SUSPEND;
     else
@@ -193,7 +195,7 @@ static void ssv6xxx_scan_state_resume(struct ssv_softc *sc, unsigned long *next_
 #endif
         *next_delay = msecs_to_jiffies(SSV_SCAN_PASSIVE_CHANNEL_TIME);
     } else {
-        if (sc->scan_vif->bss_conf.assoc) {
+        if (SSV_VIF_ASSOC(sc->scan_vif)) {
             *next_delay = msecs_to_jiffies(sc->sh->cfg.scan_oc_period);
         } else {
             *next_delay = msecs_to_jiffies(SSV_SCAN_NON_ASSOCIATION_TIME);
@@ -282,7 +284,7 @@ int ssv6200_hw_scan(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
 {
     struct ssv_softc *sc = hw->priv;
     struct ssv_vif_priv_data *vif_priv = (struct ssv_vif_priv_data *)vif->drv_priv;
-	bool assoc = vif->bss_conf.assoc;
+	bool assoc = SSV_VIF_ASSOC(vif);
     int i = 0;
 
     mutex_lock(&sc->mutex);
@@ -338,7 +340,7 @@ int ssv6200_hw_scan(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
         // find station wsid
         for (i = 0; i < SSV_NUM_STA; i++) {
             if (sc->sta_info[i].s_flags & STA_FLAG_VALID) {
-                if (vif->bss_conf.aid == sc->sta_info[i].aid) {
+                if (SSV_VIF_AID(vif) == sc->sta_info[i].aid) {
                     sc->scan_wsid = i;
                     break;
                 }

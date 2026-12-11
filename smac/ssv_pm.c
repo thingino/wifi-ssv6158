@@ -8,7 +8,7 @@
 #endif
 #ifdef CONFIG_HAS_EARLYSUSPEND
 #include <linux/earlysuspend.h>
-#elif LINUX_VERSION_CODE > KERNEL_VERSION(3, 4, 0)
+#elif LINUX_VERSION_CODE > KERNEL_VERSION(3, 4, 0) && !defined(SSV_NO_FB)
 #include <linux/notifier.h>
 #include <linux/fb.h>
 #endif
@@ -88,7 +88,7 @@ void ssv6xxx_late_resume(void)
     {
         if(sc->vif_info[0].vif)
         {
-            if(sc->vif_info[0].vif->bss_conf.assoc)
+            if(SSV_VIF_ASSOC(sc->vif_info[0].vif))
             {
                 printk("sc->vif_info[0].vif->bss_conf.assoc\n");
                 if ((sc->vif_info[0].vif->type == NL80211_IFTYPE_STATION) || (sc->vif_info[0].vif->p2p))
@@ -100,7 +100,7 @@ void ssv6xxx_late_resume(void)
         }
         if(sc->vif_info[1].vif)
         {
-            if(sc->vif_info[1].vif->bss_conf.assoc)
+            if(SSV_VIF_ASSOC(sc->vif_info[1].vif))
             {
                 printk("sc->vif_info[1].vif->bss_conf.assoc\n");
                 if ((sc->vif_info[1].vif->type == NL80211_IFTYPE_STATION) || (sc->vif_info[1].vif->p2p))
@@ -120,7 +120,7 @@ void ssv6xxx_late_resume(void)
     printk(KERN_INFO "ssv6xxx_late_resume\n");
 }
 
-#ifndef CONFIG_HAS_EARLYSUSPEND
+#if !defined(CONFIG_HAS_EARLYSUSPEND) && !defined(SSV_NO_FB)
 static int ssv_wlan_fb_event_notify(struct notifier_block *self,
                        unsigned long action, void *data)
 {
@@ -162,7 +162,7 @@ void ssv_wakelock_init(struct ssv_softc *sc)
     wake_lock_init(&sc->ssv_wake_lock_, WAKE_LOCK_SUSPEND, "ssv6051");
 #endif
 #ifndef CONFIG_HAS_EARLYSUSPEND
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 4, 0)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 4, 0) && !defined(SSV_NO_FB)
 	fb_register_client(&ssv_wlan_fb_notifier);
 #endif
 #endif
@@ -175,7 +175,7 @@ void ssv_wakelock_destroy(struct ssv_softc *sc)
     wake_lock_destroy(&sc->ssv_wake_lock_);
 #endif
 #ifndef CONFIG_HAS_EARLYSUSPEND
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 4, 0)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 4, 0) && !defined(SSV_NO_FB)
 	fb_unregister_client(&ssv_wlan_fb_notifier);
 #endif
 #endif

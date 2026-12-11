@@ -18,10 +18,13 @@
 #define _DEV_H_
 
 #include <linux/version.h>
+#include <ssv_compat.h>
 #include <linux/device.h>
 #include <linux/interrupt.h>
 #ifdef CONFIG_SSV_SUPPORT_ANDROID
+#ifdef CONFIG_HAS_WAKELOCK
 #include <linux/wakelock.h>
+#endif
 #ifdef CONFIG_HAS_EARLYSUSPEND
 #include <linux/earlysuspend.h>
 #endif //CONFIG_HAS_EARLYSUSPEND

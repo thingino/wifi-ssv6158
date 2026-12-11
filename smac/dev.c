@@ -124,7 +124,7 @@ void dbgprint(struct ssv_cmd_data *cmd_data, u32 log_ctrl, u32 log_id, const cha
             log[log_len] = '\0';
 
             /* add current time stamp */
-            t = cpu_clock(UINT_MAX);
+            t = ssv_cpu_clock();
             nanosec_rem = do_div(t, 1000000000);
             sprintf(tbuf, "[%5lu.%06lu]", (unsigned long)t, nanosec_rem / 1000);
             buf_len = sprintf(buf, "%s %s", tbuf, log);
@@ -887,7 +887,7 @@ void ssvxxx_complete_tx_skb(struct ssv_softc *sc, struct ieee80211_tx_info *tx_i
     tx_info->status.ack_signal = 100; /* ???? */
     tx_info->status.rates[1].idx = -1;
     _ssv6xxx_get_current_rate(sc, tx_info, skb);
-    ieee80211_tx_status(sc->hw, skb);
+        ssv_ieee80211_tx_status(sc->hw, skb);
 }
 
 static void ssv6xxx_setup_ampdu_session(void *priv, struct ieee80211_sta *sta, struct sk_buff *skb)
@@ -908,7 +908,7 @@ static void ssv6xxx_setup_ampdu_session(void *priv, struct ieee80211_sta *sta, s
     if (!ieee80211_is_data_qos(hdr->frame_control))
         goto unlock;
 
-    if ((sta->ht_cap.ht_supported == false) || (info->flags & IEEE80211_TX_CTL_AMPDU))
+    if ((SSV_STA_HT_CAP(sta).ht_supported == false) || (info->flags & IEEE80211_TX_CTL_AMPDU))
         goto unlock;
 
     if ((!(skb->protocol == cpu_to_be16(ETH_P_PAE))) &&
@@ -916,7 +916,7 @@ static void ssv6xxx_setup_ampdu_session(void *priv, struct ieee80211_sta *sta, s
 
 
         if (skb_get_queue_mapping(skb) != IEEE80211_AC_VO) { // Not VO AC
-            if ((sta->ht_cap.ht_supported == true) &&
+            if ((SSV_STA_HT_CAP(sta).ht_supported == true) &&
                     (ssv_sta_priv->ampdu_tid_state[tid_no] == SSV_AMPDU_1_3_TX_STOP)) {
 
                 spin_lock_bh(&ssv_sta_priv->ampdu_ctrl_lock);
@@ -1500,7 +1500,11 @@ static int ssv6200_start(struct ieee80211_hw *hw)
 }
 
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
+static void ssv6200_stop(struct ieee80211_hw *hw, bool suspend)
+#else
 static void ssv6200_stop(struct ieee80211_hw *hw)
+#endif
 {
     struct ssv_softc *sc=hw->priv;
 
@@ -1853,7 +1857,7 @@ static void ssv6200_remove_interface(struct ieee80211_hw *hw,
         if (vif_idx == 0) { // check station and enable beacon filter for vif_idx 1
             if (NULL != sc->vif_info[1].vif) {
                 if ((NL80211_IFTYPE_STATION == (sc->vif_info[1].vif)->type) &&
-                    (true == (sc->vif_info[1].vif)->bss_conf.assoc) &&
+                    (true == SSV_VIF_ASSOC(sc->vif_info[1].vif)) &&
                     (false == (sc->vif_info[1].vif)->p2p)) {
 
                     //enable filter for beacon and probe request
@@ -1866,7 +1870,7 @@ static void ssv6200_remove_interface(struct ieee80211_hw *hw,
         if (vif_idx == 1) { // check station and enable beacon filter for vif_idx 0
             if (NULL != sc->vif_info[1].vif) {
                 if ((NL80211_IFTYPE_STATION == (sc->vif_info[0].vif)->type) &&
-                    (true == (sc->vif_info[0].vif)->bss_conf.assoc) &&
+                    (true == SSV_VIF_ASSOC(sc->vif_info[0].vif)) &&
                     (false == (sc->vif_info[0].vif)->p2p)) {
 
                     //enable filter for beacon and probe request
@@ -1906,7 +1910,7 @@ bool ssv6200_not_dual_intf_on_line(struct ssv_softc *sc)
             vif = sc->vif_info[i].vif;
 
             if ((vif->type == NL80211_IFTYPE_STATION) || (vif->type == NL80211_IFTYPE_P2P_CLIENT)) {
-                if (vif->bss_conf.assoc)
+                if (SSV_VIF_ASSOC(vif))
                     assoc++;
                 if (vif->p2p)
                     p2p++;
@@ -1932,7 +1936,7 @@ int ssvxxx_get_sta_assco_cnt(struct ssv_softc *sc)
             vif = sc->vif_info[i].vif;
 
             if ((vif->type == NL80211_IFTYPE_STATION) || (vif->type == NL80211_IFTYPE_P2P_CLIENT)) {
-                if (vif->bss_conf.assoc)
+                if (SSV_VIF_ASSOC(vif))
                     assoc++;
             }
         }
@@ -1941,7 +1945,11 @@ int ssvxxx_get_sta_assco_cnt(struct ssv_softc *sc)
     return assoc;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+static int ssv6200_config(struct ieee80211_hw *hw, int radio_idx, u32 changed)
+#else
 static int ssv6200_config(struct ieee80211_hw *hw, u32 changed)
+#endif
 {
     struct ssv_softc *sc=hw->priv;
     int ret=0;
@@ -2196,7 +2204,11 @@ static void ssv6200_config_filter(struct ieee80211_hw *hw,
 
 static void ssv6200_bss_info_changed(struct ieee80211_hw *hw,
         struct ieee80211_vif *vif, struct ieee80211_bss_conf *info,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0)
+        u64 changed)
+#else
         u32 changed)
+#endif
 {
     struct ssv_vif_priv_data *priv_vif = (struct ssv_vif_priv_data *)vif->drv_priv;
     struct ssv_softc *sc = hw->priv;
@@ -2295,15 +2307,15 @@ static void ssv6200_bss_info_changed(struct ieee80211_hw *hw,
             dual_if_vif_idx = 1;
 
         if (changed & BSS_CHANGED_ASSOC) {
-            sc->isAssoc = info->assoc;
+            sc->isAssoc = SSV_VIF_ASSOC(vif);
             /* Send HostCmd to notify association status */
-            ssv6xxx_interface_opertaion(sc, SSV6XXX_VIF_CMD_CHG, priv_vif->vif_idx, NULL, vif->type, false, info->assoc);
+            ssv6xxx_interface_opertaion(sc, SSV6XXX_VIF_CMD_CHG, priv_vif->vif_idx, NULL, vif->type, false, SSV_VIF_ASSOC(vif));
 
             if (!sc->isAssoc) { // station mode disassociation
 
                 if ((sc->vif_info[dual_if_vif_idx].vif == NULL) ||
                         ((sc->vif_info[dual_if_vif_idx].vif != NULL) &&
-                         (sc->vif_info[dual_if_vif_idx].vif->bss_conf.assoc == false))) {
+                         (SSV_VIF_ASSOC(sc->vif_info[dual_if_vif_idx].vif) == false))) {
                     sc->sc_flags |= SC_OP_STA_DEAUTH;
                 } else {
                     printk("STA HCI queue is NOT flushed due to dual VIF on.\n");
@@ -2323,17 +2335,17 @@ static void ssv6200_bss_info_changed(struct ieee80211_hw *hw,
             }
             else{
                 sc->channel_center_freq = curchan->center_freq;
-                printk(KERN_INFO "!!info->aid = %d\n",info->aid);
+                printk(KERN_INFO "!!info->aid = %d\n",SSV_VIF_AID(vif));
                 for (i = 0; i < SSV_NUM_STA; i++) {
                     if (sc->sta_info[i].s_flags & STA_FLAG_VALID) {
                         if (vif == sc->sta_info[i].vif) {
-                            sc->sta_info[i].aid = info->aid;
+                            sc->sta_info[i].aid = SSV_VIF_AID(vif);
                             break;
                         }
                     }
                 }
 
-                sc->ps_aid = info->aid;
+                sc->ps_aid = SSV_VIF_AID(vif);
 #ifdef SSV_SUPPORT_USB_LPM
                 /*
                    Enable LPM will frequently swicth LPM power state and generate latency.
@@ -2437,21 +2449,25 @@ static int _ssv6200_sta_operation(struct ssv_softc *sc, struct ieee80211_sta *st
 #else
         printk(KERN_ERR "cfg80211_get_chandef_type(&(sc->hw->conf.chandef)) = 0x%02x\n", cfg80211_get_chandef_type(&(sc->hw->conf.chandef)));
 #endif
-        printk(KERN_ERR "sta->ht_cap.cap = 0x%04x\n", sta->ht_cap.cap);
-        printk(KERN_ERR "sta->ht_cap.mcs.rx_mask[0] = 0x%02x\n", sta->ht_cap.mcs.rx_mask[0]);
-        printk(KERN_ERR "sta->ht_cap.mcs.rx_mask[1] = 0x%02x\n", sta->ht_cap.mcs.rx_mask[1]);
-        printk(KERN_ERR "sta->ht_cap.mcs.rx_mask[2] = 0x%02x\n", sta->ht_cap.mcs.rx_mask[2]);
-        printk(KERN_ERR "sta->ht_cap.mcs.rx_mask[3] = 0x%02x\n\n", sta->ht_cap.mcs.rx_mask[3]);
+        printk(KERN_ERR "sta->ht_cap.cap = 0x%04x\n", SSV_STA_HT_CAP(sta).cap);
+        printk(KERN_ERR "sta->ht_cap.mcs.rx_mask[0] = 0x%02x\n", SSV_STA_HT_CAP(sta).mcs.rx_mask[0]);
+        printk(KERN_ERR "sta->ht_cap.mcs.rx_mask[1] = 0x%02x\n", SSV_STA_HT_CAP(sta).mcs.rx_mask[1]);
+        printk(KERN_ERR "sta->ht_cap.mcs.rx_mask[2] = 0x%02x\n", SSV_STA_HT_CAP(sta).mcs.rx_mask[2]);
+        printk(KERN_ERR "sta->ht_cap.mcs.rx_mask[3] = 0x%02x\n\n", SSV_STA_HT_CAP(sta).mcs.rx_mask[3]);
 #endif
+        #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 19, 0)
+        ptr->supp_rates = sta->deflink.supp_rates[sband->band];
+#else
         ptr->supp_rates = sta->supp_rates[sband->band];
+#endif
         if(INDEX_80211_BAND_5GHZ == sband->band)
         {
             ptr->supp_rates = ptr->supp_rates << 4; //5G rate starts from 6Mbps.
         }
         ptr->rc_mask = (u16)sc->sh->cfg.rc_mask;
-        ptr->ht_capabilities_info = sta->ht_cap.cap;
-        memcpy((void *)&ptr->supported_mcs_set[0], (const void *)&sta->ht_cap.mcs, 16);
-        ptr->ht_support = sta->ht_cap.ht_supported;
+        ptr->ht_capabilities_info = SSV_STA_HT_CAP(sta).cap;
+        memcpy((void *)&ptr->supported_mcs_set[0], (const void *)&SSV_STA_HT_CAP(sta).mcs, 16);
+        ptr->ht_support = SSV_STA_HT_CAP(sta).ht_supported;
         ptr->short_preamble = (sc->sc_flags & SC_OP_SHORT_PREAMBLE)?1:0;
 #if LINUX_VERSION_CODE < KERNEL_VERSION(3,7,0)
         ptr->rctype = sc->hw->conf.channel_type;
@@ -2483,7 +2499,7 @@ static int ssv6200_sta_add(struct ieee80211_hw *hw,
 
     printk("[I] %s(): vif[%d] ", __FUNCTION__, vif_priv->vif_idx);
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(3,13,0)
-    chanctx_conf = vif->chanctx_conf;
+    chanctx_conf = SSV_VIF_CHANCTX(vif);
     if (chanctx_conf == NULL) {
         WARN_ON(1);
         return -EINVAL;
@@ -2890,6 +2906,10 @@ out:
 #if LINUX_VERSION_CODE < KERNEL_VERSION(3,2,0)
 static int ssv6200_conf_tx(struct ieee80211_hw *hw, u16 queue,
         const struct ieee80211_tx_queue_params *params)
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0)
+static int ssv6200_conf_tx(struct ieee80211_hw *hw,
+        struct ieee80211_vif *vif, unsigned int link_id, u16 queue,
+        const struct ieee80211_tx_queue_params *params)
 #else
 static int ssv6200_conf_tx(struct ieee80211_hw *hw,
         struct ieee80211_vif *vif, u16 queue,
@@ -3242,7 +3262,11 @@ static int ssv6200_set_bitrate_mask(struct ieee80211_hw *hw,
     return 0;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+static int ssv6200_set_rts_threshold(struct ieee80211_hw *hw, int radio_idx, u32 value)
+#else
 static int ssv6200_set_rts_threshold(struct ieee80211_hw *hw, u32 value)
+#endif
 {
     printk("%s(), rts threshold = %d\n", __FUNCTION__, value);
     return 0;
@@ -3387,8 +3411,13 @@ void ssv6200_tx_flow_control(struct ssv_softc *sc, bool fc_en, bool force_stop)
 static u64 ssv6200_get_systime_us(void)
 {
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(2,6,39))
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 0, 0)
+    struct timespec64 ts;
+    ktime_get_boottime_ts64(&ts);
+#else
     struct timespec ts;
     get_monotonic_boottime(&ts);
+#endif
     return ((u64)ts.tv_sec*1000000)+ts.tv_nsec/1000;
 #else
     struct timeval tv;
@@ -3532,7 +3561,7 @@ static void ssv6xxx_proc_data_rx_skb (struct ssv_softc *sc, struct sk_buff *rx_s
             up_read(&sc->sta_info_sem);/* END protect sta_info */
             goto drop_rx;
         }
-        if ((vif->type == NL80211_IFTYPE_STATION) && (vif->bss_conf.assoc == false)) {
+        if ((vif->type == NL80211_IFTYPE_STATION) && (SSV_VIF_ASSOC(vif) == false)) {
             up_read(&sc->sta_info_sem);/* END protect sta_info */
             goto drop_rx;
 
@@ -3575,7 +3604,7 @@ static void ssv6xxx_proc_data_rx_skb (struct ssv_softc *sc, struct sk_buff *rx_s
             up_read(&sc->sta_info_sem);/* END protect sta_info */
             goto drop_rx;
         }
-        if ((vif->type == NL80211_IFTYPE_STATION) && (vif->bss_conf.assoc == false)) {
+        if ((vif->type == NL80211_IFTYPE_STATION) && (SSV_VIF_ASSOC(vif) == false)) {
             up_read(&sc->sta_info_sem);/* END protect sta_info */
             goto drop_rx;
         }
@@ -3773,7 +3802,7 @@ void ssv6xxx_beacon_miss_work(struct work_struct *work)
 
         if ((sc->vif_info[i].vif->type == NL80211_IFTYPE_STATION) &&
                 (sc->vif_info[i].vif->p2p == false) &&
-                (sc->vif_info[i].vif->bss_conf.assoc == true))
+                (SSV_VIF_ASSOC(sc->vif_info[i].vif) == true))
             break;
     }
     if (i == SSV6200_MAX_VIF)
@@ -3878,7 +3907,7 @@ static void ssv6xxx_eapol_notify_process(struct ssv_softc *sc, u8 ack, u8 seq_no
                     //tx_info->flags |= IEEE80211_TX_STAT_ACK;
                     tx_info->status.ack_signal = 100; /* ???? */
                     tx_info->status.rates[1].idx = -1;
-                    ieee80211_tx_status(sc->hw, skb);
+                    ssv_ieee80211_tx_status(sc->hw, skb);
                #endif
                 } else {
                     hdr = (struct ieee80211_hdr *)skb->data;

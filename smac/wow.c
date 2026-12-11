@@ -28,7 +28,9 @@
 
 MODULE_AUTHOR("iComm-semi, Ltd");
 MODULE_DESCRIPTION("Support for SSV6xxx wireless LAN cards.");
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 12, 0)
 MODULE_SUPPORTED_DEVICE("SSV6xxx 802.11n WLAN cards");
+#endif
 MODULE_LICENSE("Dual BSD/GPL");
 
 #ifdef CONFIG_PM

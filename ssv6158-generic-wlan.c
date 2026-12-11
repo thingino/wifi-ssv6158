@@ -105,8 +105,6 @@ static void generic_wifi_exit_module(void)
     printk("%s: remove card, power off.\n", __FUNCTION__);
 }
 
-EXPORT_SYMBOL(generic_wifi_init_module);
-EXPORT_SYMBOL(generic_wifi_exit_module);
 
 #ifdef CONFIG_SSV6X5X //CONFIG_SSV6XXX=y
 late_initcall(generic_wifi_init_module);

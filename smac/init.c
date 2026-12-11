@@ -67,7 +67,9 @@
 
 MODULE_AUTHOR("iComm-semi, Ltd");
 MODULE_DESCRIPTION("Support for SSV6xxx wireless LAN cards.");
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 12, 0)
 MODULE_SUPPORTED_DEVICE("SSV6xxx 802.11n WLAN cards");
+#endif
 MODULE_LICENSE("Dual BSD/GPL");
 
 static const struct ieee80211_iface_limit ssv6xxx_p2p_limits[] = {
@@ -334,7 +336,7 @@ static void ssv6xxx_preload_sw_cipher(void)
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(4, 14, 0))
 static inline void house_keeping_timer_hdl(struct timer_list *in_timer)
 {
-	struct ssv_timer_list *ptimer = from_timer(ptimer, in_timer, timer);
+	struct ssv_timer_list *ptimer = ssv_timer_container_of(ptimer, in_timer, timer);
 	ptimer->function((unsigned long)ptimer->arg);
 }
 #endif
@@ -561,7 +563,7 @@ static int ssv6xxx_deinit_softc(struct ssv_softc *sc)
 
     destroy_workqueue(sc->config_wq);
     // remove house keeping
-    del_timer_sync(&sc->house_keeping.timer);
+    ssv_timer_delete_sync(&sc->house_keeping.timer);
     destroy_workqueue(sc->house_keeping_wq);
     // remove tx done
     destroy_workqueue(sc->tx_done_wq);
@@ -1639,6 +1641,13 @@ int ssv6xxx_dev_remove(struct platform_device *pdev)
 
 EXPORT_SYMBOL(ssv6xxx_dev_remove);
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
+static void ssv6xxx_dev_remove_void(struct platform_device *pdev)
+{
+    ssv6xxx_dev_remove(pdev);
+}
+#endif
+
 
 
 static const struct platform_device_id ssv6xxx_id_table[] = {
@@ -1677,7 +1686,11 @@ static struct platform_driver ssv6xxx_driver =
 #if LINUX_VERSION_CODE < KERNEL_VERSION(3,7,0)
     .remove         = __devexit_p(ssv6xxx_dev_remove),
 #else
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
+    .remove         = ssv6xxx_dev_remove_void,
+#else
     .remove         = ssv6xxx_dev_remove,
+#endif
 #endif
     .id_table       = ssv6xxx_id_table,
     .driver     = {
@@ -1686,15 +1699,19 @@ static struct platform_driver ssv6xxx_driver =
     }
 };
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 3, 0)
+static int device_match_by_alias(struct device *dev, const void *data)
+#else
 static int device_match_by_alias(struct device *dev, void *data)
+#endif
 {
 	struct device_driver *driver = dev->driver;
 	struct _pattern {
 		char driver_name[32];
 		char device_name[32];
-	} *pattern;
+	} const *pattern;
 
-	pattern = (struct _pattern *)data;
+	pattern = (const struct _pattern *)data;
 	if (!strcmp(driver->name, pattern->driver_name) && !strcmp(dev_name(dev), pattern->device_name))
 		return 1;
     if (!strcmp(driver->name, pattern->driver_name) && !strcmp("", pattern->device_name))
