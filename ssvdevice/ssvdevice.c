@@ -23,7 +23,7 @@
 #include <linux/init.h>
 #include <linux/fs.h>
 #include <linux/uaccess.h>
-#include <asm/uaccess.h>	/* for copy_from_user */
+#include <linux/uaccess.h>	/* for copy_from_user */
 #include <linux/errno.h>
 #ifdef CONFIG_DEBUG_FS
 #include <linux/debugfs.h>
@@ -32,8 +32,10 @@
 #include "ssv_cfg.h"
 
 #include <linux/fs.h>
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0)
 #include <asm/segment.h>
-#include <asm/uaccess.h>
+#endif
+#include <linux/uaccess.h>
 #include <linux/buffer_head.h>
 #include <linux/ctype.h> /* for isalpha & isdigit */
 #include <ssv6200.h>
@@ -52,7 +54,6 @@ MODULE_DESCRIPTION("Shared library for SSV wireless LAN cards.");
 MODULE_LICENSE("Dual BSD/GPL");
 
 static char *stacfgpath = NULL;
-EXPORT_SYMBOL(stacfgpath);
 module_param(stacfgpath, charp, 0000);
 MODULE_PARM_DESC(stacfgpath, "Get path of sta cfg");
 
@@ -95,7 +96,9 @@ extern struct ssv6xxx_cfg_cmd_table cfg_cmds[];
 extern struct ssv6xxx_cfg ssv_cfg;
 
 #define	READ_CHUNK	32
-#if LINUX_VERSION_CODE < KERNEL_VERSION(3,10,0)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 17, 0)
+#define PDE_DATA(inode) pde_data(inode)
+#elif LINUX_VERSION_CODE < KERNEL_VERSION(3,10,0)
 #define PDE_DATA(inode) ({ \
     struct proc_dir_entry *dp = PDE(inode); \
     data = dp->data; })
@@ -154,12 +157,20 @@ out:
     return retval;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 6, 0)
+static const struct proc_ops ssv6xxx_p2p_fops = {
+        .proc_open  = ssv6xxx_p2p_open,
+    .proc_read = ssv6xxx_p2p_read,
+    .proc_write  = ssv6xxx_p2p_write,
+};
+#else
 static struct file_operations ssv6xxx_p2p_fops = {
     .owner = THIS_MODULE,
     .open  = ssv6xxx_p2p_open,
     .read = ssv6xxx_p2p_read,
     .write  = ssv6xxx_p2p_write,
 };
+#endif
 
 static int ssv6xxx_freq_open(struct inode *inode, struct file *filp)
 {
@@ -195,11 +206,18 @@ out:
     return retval;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 6, 0)
+static const struct proc_ops ssv6xxx_freq_fops = {
+        .proc_open  = ssv6xxx_freq_open,
+    .proc_read  = ssv6xxx_freq_read,
+};
+#else
 static struct file_operations ssv6xxx_freq_fops = {
     .owner = THIS_MODULE,
     .open  = ssv6xxx_freq_open,
     .read  = ssv6xxx_freq_read,
 };
+#endif
 
 static int ssv6xxx_cmd_file_open(struct inode *inode, struct file *filp)
 {
@@ -379,7 +397,9 @@ static void _import_default_cfg (char *stacfgpath)
 {
 	struct file *fp = (struct file *) NULL;
 	char buf[MAX_CHARS_PER_LINE], cfg_cmd[32], cfg_value[32];
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 10, 0)
 	mm_segment_t fs;
+#endif
 	size_t s, read_len = 0, is_cmd_support = 0;
 	printk("\n*** %s, %s ***\n\n", __func__, stacfgpath);
 
@@ -411,14 +431,18 @@ static void _import_default_cfg (char *stacfgpath)
 	do {
 		memset(cfg_cmd, '\0', sizeof(cfg_cmd));
 		memset(cfg_value, '\0', sizeof(cfg_value));
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 10, 0)
 		// Get current segment descriptor
 		fs = get_fs();
 		// Set segment descriptor associated to kernel space
 		set_fs(get_ds());
+#endif
 		// Read the file
 		read_len = read_line(fp, buf, MAX_CHARS_PER_LINE);
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 10, 0)
 		// Restore segment descriptor
 		set_fs(fs);
+#endif
 		sscanf(buf, "%s = %s", cfg_cmd, cfg_value);
 		if (!ischar(cfg_cmd) || !ischar(cfg_value)) {
 			printk("ERORR invalid parameter: %s\n", buf);
@@ -444,12 +468,20 @@ static void _import_default_cfg (char *stacfgpath)
 	filp_close(fp, NULL);
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 6, 0)
+static const struct proc_ops ssv6xxx_cmd_fops = {
+        .proc_open  = ssv6xxx_cmd_file_open,
+    .proc_read  = ssv6xxx_cmd_file_read,
+    .proc_write = ssv6xxx_cmd_file_write,
+};
+#else
 static struct file_operations ssv6xxx_cmd_fops = {
     .owner = THIS_MODULE,
     .open  = ssv6xxx_cmd_file_open,
     .read  = ssv6xxx_cmd_file_read,
     .write = ssv6xxx_cmd_file_write,
 };
+#endif
 
 static void *ssv6xxx_dbg_seq_start(struct seq_file *s, loff_t *pos)
 {
@@ -535,6 +567,14 @@ static int ssv6xxx_dbg_file_open(struct inode *inode, struct file *filp)
 	return ret;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 6, 0)
+static const struct proc_ops ssv6xxx_dbg_fops = {
+		.proc_open       = ssv6xxx_dbg_file_open,
+	.proc_read       = seq_read,
+	.proc_lseek     = seq_lseek,
+	.proc_release    = seq_release,
+};
+#else
 static struct file_operations ssv6xxx_dbg_fops = {
 	.owner      = THIS_MODULE,
 	.open       = ssv6xxx_dbg_file_open,
@@ -542,6 +582,7 @@ static struct file_operations ssv6xxx_dbg_fops = {
 	.llseek     = seq_lseek,
 	.release    = seq_release,
 };
+#endif
 
 int ssv_init_cli (const char *dev_name, struct ssv_cmd_data *cmd_data)
 {
